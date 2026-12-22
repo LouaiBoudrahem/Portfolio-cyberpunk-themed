@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Louai Boudrahem portfolio</title>
+<meta name="description" content="Louai Boudrahem, game developer. Projects, experience, skills and contact.">
+<meta property="og:title" content="Louai Boudrahem, game developer">
+<meta property="og:description" content="Projects, experience, skills and contact.">
+<meta property="og:type" content="website">
+<meta name="theme-color" content="#050102">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="preload" href="assets/character.glb" as="fetch" crossorigin>
+<link rel="stylesheet" href="css/style.css">
+<script type="importmap">{"imports":{"three":"./vendor/three.module.min.js","three/addons/":"./vendor/addons/"}}</script>
+</head>
+<body data-view="home">
+<canvas id="stage" aria-hidden="true"></canvas>
+<div class="shade" aria-hidden="true"></div>
+<header>
+  <h1 id="name">Louai Boudrahem</h1>
+  <p id="role">Game developer</p>
+</header>
+<nav id="menu" aria-label="Main menu"></nav>
+<main id="panel" tabindex="-1" aria-live="polite"></main>
+<button id="sound" type="button" hidden aria-pressed="false"><i></i><i></i><i></i><i></i><span>Music off</span></button>
+<div id="load" role="status"><b>0%</b><div><i></i></div><span>Loading character</span></div>
+<noscript><p>This portfolio needs JavaScript. The code is at github.com/Louaios.</p></noscript>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
