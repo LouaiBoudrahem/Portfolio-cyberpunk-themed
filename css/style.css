@@ -88,3 +88,5 @@ body:not(.ready) header,body:not(.ready) #menu,body:not(.ready) #panel{visibilit
 }
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 body[data-view=home] #menu:has(button:hover,button:focus-visible) .on:not(:hover,:focus-visible){background:none;color:var(--hot);padding-left:0}
+
+#fps{position:fixed;bottom:0;left:0;pointer-events:none;z-index:50;margin:0;padding:8px 12px;background:#000c;color:#fff;font:13px/1.5 ui-monospace,Consolas,monospace;white-space:pre-wrap;max-width:min(90vw,560px)}

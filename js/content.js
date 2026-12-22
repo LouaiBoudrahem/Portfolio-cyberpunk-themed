@@ -1,10 +1,10 @@
 // Everything you are likely to edit lives in this file.
 export const CHARACTER = {
-  url: "assets/character.glb",   // swap for your own GLB
+  url: "assets/character.glb?v=2", // swap for your own GLB (raise v so returning visitors get the new file)
   yaw: 0,                      // degrees, if the model does not face the camera
   clip: 0,                     // animation name or index
   clipSpeed: 1,
-  bytes: 18400000,             // file size, for the loading bar
+  bytes: 13413320,             // file size, for the loading bar
   arms: /Clavicle|Upperarm|Forearm|_Hand|Pinky|Ring\d|Mid\d|Index\d|Thumb|Elbow|GUNS|SMG/, // bones that relax in close-ups
   head: null, eyes: null,      // bone names. null = find them automatically
   eyeYaw: 32, eyePitch: 18,    // how far the eyes may turn, in degrees
@@ -33,6 +33,9 @@ export const SECTIONS = [
 
 // Background music. Put the file in assets/ and name it here. Empty = no music, no button.
 export const MUSIC = { src: 'assets/blackwall.mp3', volume: .35 };
+
+// Button sounds. null = the built-in ones; or give a file, such as 'assets/sfx/click.mp3'.
+export const SFX = { hover: null, click: null, volume: .3 };
 
 export const PROJECTS = [
   { name: 'Larsen', tag: 'Unreal Engine 5', link: 'https://github.com/LouaiBoudrahem/GameJam-Larsen-Horror-Game',

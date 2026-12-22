@@ -1,4 +1,5 @@
 import { SECTIONS, PROJECTS, EXPERIENCE, SKILLS, ABOUT, CONTACT, CREDIT, MUSIC } from './content.js';
+import { startSfx } from './sfx.js';
 
 const $ = s => document.querySelector(s);
 const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
@@ -59,10 +60,11 @@ function watch(sel) {
 
 /* ---------- music: on by default, remembers if the visitor turned it off ---------- */
 function music() {
-  if (!MUSIC.src) return;
+  if (!MUSIC.src) { startSfx(() => true); return; }
   const btn = $('#sound'), a = new Audio(MUSIC.src); a.loop = true; a.volume = 0; a.preload = 'auto';
   let want = true, fade; try { want = localStorage.getItem('p2-music') !== 'off'; } catch {}
-  const label = () => { const on = !a.paused; btn.classList.toggle('on', on); btn.setAttribute('aria-pressed', on); btn.querySelector('span').textContent = on ? 'Music on' : 'Music off'; };
+  startSfx(() => want);                  // the same button silences the button sounds
+  const label = () => { const on = !a.paused; btn.classList.toggle('on', on); btn.setAttribute('aria-pressed', on); btn.querySelector('span').textContent = on ? 'Sound on' : 'Sound off'; };
   const ramp = (to, done) => { clearInterval(fade); fade = setInterval(() => { const d = to - a.volume; a.volume = Math.abs(d) < .02 ? to : a.volume + Math.sign(d) * .015; if (a.volume === to) { clearInterval(fade); done?.(); } }, 40); };
   const play = () => a.play().then(() => { ramp(MUSIC.volume); label(); return true; }, () => false);
   const save = () => { try { localStorage.setItem('p2-music', want ? 'on' : 'off'); } catch {} };
@@ -97,4 +99,9 @@ try {
   document.body.dataset.flat = '3D could not start here';
 }
 document.body.classList.add('ready');
+// Add ?fps to the address to see the speed and which graphics card the browser is using.
+if (stage && new URLSearchParams(location.search).has('fps')) {
+  const box = document.body.appendChild(document.createElement('pre')); box.id = 'fps';
+  setInterval(() => { const s = stage.stats(); box.textContent = `${s.fps || '...'} fps, quality ${s.quality}, ${s.size}\n${s.gpu}${s.software ? '\nNo graphics card in use: turn on hardware acceleration in the browser settings.' : ''}`; }, 500);
+}
 music();

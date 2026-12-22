@@ -2,8 +2,9 @@ import * as THREE from 'three';
 
 /* The Blackwall: a wall of corrupted red data split by a white-hot seam.
    It stands far away across a dark, faintly reflective floor. One full-screen shader.
-   `far` is its size on screen: smaller = farther away. */
-export function makeBlackwall() {
+   `far` is its size on screen: smaller = farther away.
+   The shader is heavy, so it is drawn small into its own picture and that picture is stretched over the background. */
+export function makeBlackwall(renderer) {
   const u = { t: { value: 0 }, aspect: { value: 1 }, shift: { value: new THREE.Vector2() }, surge: { value: 0 }, core: { value: .74 }, seam: { value: .5 }, far: { value: .3 } };
   const mat = new THREE.ShaderMaterial({
     uniforms: u, depthTest: false, depthWrite: false,
@@ -78,7 +79,18 @@ export function makeBlackwall() {
         gl_FragColor = vec4(o, 1.);
       }`
   });
-  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), mat);
+  const plane = new THREE.PlaneGeometry(1, 1), lens = new THREE.Camera(), room = new THREE.Scene();
+  const source = new THREE.Mesh(plane, mat); source.frustumCulled = false; room.add(source);
+  const target = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, depthBuffer: false });
+  const mesh = new THREE.Mesh(plane, new THREE.ShaderMaterial({
+    uniforms: { map: { value: target.texture } }, depthTest: false, depthWrite: false,
+    vertexShader: 'varying vec2 v; void main(){ v = uv; gl_Position = vec4(position.xy * 2., 1., 1.); }',
+    fragmentShader: 'varying vec2 v; uniform sampler2D map; void main(){ gl_FragColor = vec4(texture2D(map, v).rgb, 1.); }'
+  }));
   mesh.frustumCulled = false; mesh.renderOrder = -100;
-  return { mesh, u };
+  return {
+    mesh, u,
+    resize(w, h) { const k = Math.min(1, Math.sqrt(.6e6 / (w * h))); target.setSize(Math.round(w * k), Math.round(h * k)); },
+    draw() { renderer.setRenderTarget(target); renderer.render(room, lens); renderer.setRenderTarget(null); }
+  };
 }

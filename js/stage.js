@@ -13,8 +13,15 @@ const { damp, clamp, degToRad: rad, lerp } = THREE.MathUtils;
 const V3 = THREE.Vector3, Q4 = THREE.Quaternion;
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
+// Picture quality steps: how many pixels to draw, and whether bright parts glow.
+const LEVELS = [{ pixels: 2.6e6, glow: true }, { pixels: 1.7e6, glow: true }, { pixels: 1.1e6, glow: true }, { pixels: .7e6, glow: true }, { pixels: .45e6, glow: false }];
+
 export async function createStage(canvas, onProgress) {
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, stencil: false, powerPreference: 'high-performance' });
+  // Which chip is drawing? "software" means the browser has no graphics card to use and draws on the processor.
+  const gl = renderer.getContext(), dbg = gl.getExtension('WEBGL_debug_renderer_info');
+  const gpu = String(gl.getParameter(dbg ? dbg.UNMASKED_RENDERER_WEBGL : gl.RENDERER));
+  const software = /swiftshader|llvmpipe|basic render|software/i.test(gpu);
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.05;
   const scene = new THREE.Scene();
@@ -32,6 +39,10 @@ export async function createStage(canvas, onProgress) {
   root.rotation.y += rad(C.yaw);
   holder.add(root); scene.add(holder);
   root.traverse(o => { if (o.isMesh) { o.frustumCulled = false; if (C.hide.includes(o.name)) o.visible = false; } });
+
+  // Two-sided see-through materials (her hair) are otherwise set up again twice per frame, on the processor.
+  root.traverse(o => { if (o.isMesh) for (const m of [].concat(o.material)) m.forceSinglePass = true; });
+  shareSkeletons(root);
 
   // The file's own pose looks straight ahead, so "forward" is measured before the animation starts.
   root.updateMatrixWorld(true);
@@ -73,9 +84,12 @@ export async function createStage(canvas, onProgress) {
   const rimR = lamp(0xff1030, 105, 13, 3, -9, 1), rimL = lamp(0xff2440, 95, -13, 4, -9, 1);
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   for (const l of [key, rimR, rimL]) { l.castShadow = true; l.shadow.mapSize.set(1024, 1024); l.shadow.camera.near = 4; l.shadow.camera.far = 45; l.shadow.bias = -.0004; l.shadow.normalBias = .03; l.shadow.radius = 5; }
-  root.traverse(o => { if (o.isMesh) { o.castShadow = ![].concat(o.material).some(m => m.transparent); o.receiveShadow = true; } });
+  root.traverse(o => { if (o.isMesh) { const clear = [].concat(o.material).some(m => m.transparent); o.castShadow = o.receiveShadow = !clear; } });   // her hair is 14 see-through layers: shadows on each one cost more than the rest of her
 
-  const wall = makeBlackwall(); scene.add(wall.mesh);
+  // Each lamp refreshes its shadow in turn, one every other frame. She moves slowly, so it never shows.
+  const casters = [key, rimR, rimL]; for (const l of casters) { l.shadow.autoUpdate = false; l.shadow.needsUpdate = true; }
+
+  const wall = makeBlackwall(renderer); scene.add(wall.mesh);
 
   /* ---------- camera ---------- */
   const keys = ['az', 'el', 'dist', 'fov', 'x', 'y', 'follow', 'arms'];
@@ -88,19 +102,24 @@ export async function createStage(canvas, onProgress) {
   document.documentElement.addEventListener('pointerleave', () => { pointer.on = false; });
 
   let watched = null;                    // when set, she looks at this screen point instead of the cursor
-  let level = 0, swing = 0, headYaw = 0, surge = 0;
+  const asked = parseInt(new URLSearchParams(location.search).get('quality'));   // ?quality=1 (fast) to 5 (sharp) fixes it for testing
+  let level = asked >= 1 && asked <= LEVELS.length ? LEVELS.length - asked : software ? LEVELS.length - 1 : 0, swing = 0, headYaw = 0, surge = 0;
   let W = 1, H = 1, portrait = false, composer = null, bloom = null;
   function resize() {
     W = innerWidth; H = innerHeight; portrait = W / H < 1 || W <= 820;
-    const dpr = Math.min(devicePixelRatio, portrait ? 1.5 : 1.75) * [1, .75, .6, .6][level];
+    const { pixels, glow } = LEVELS[level];
+    const dpr = Math.min(devicePixelRatio, 1.5, Math.sqrt(pixels / (W * H)));   // never more than this many pixels
     renderer.setPixelRatio(dpr); renderer.setSize(W, H, false);
     if (!composer) {
       composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(W, H, { type: THREE.HalfFloatType, samples: 4 }));
+      composer.renderTarget1.samples = 0;                       // only the scene itself needs smooth edges
       composer.addPass(new RenderPass(scene, camera));
       composer.addPass(bloom = new UnrealBloomPass(new THREE.Vector2(W / 2, H / 2), .42, .65, .9));
       composer.addPass(new OutputPass());
+      const full = bloom.setSize; bloom.setSize = (w, h) => full.call(bloom, w / 2, h / 2);   // the glow is a blur, so half size is plenty
     }
-    composer.setPixelRatio(dpr); composer.setSize(W, H);
+    bloom.enabled = glow;
+    composer.setPixelRatio(dpr); composer.setSize(W, H); wall.resize(W * dpr, H * dpr);
   }
   addEventListener('resize', resize); resize();
 
@@ -183,12 +202,19 @@ export async function createStage(canvas, onProgress) {
     u.core.value = portrait ? .55 : now.x; u.seam.value = portrait ? .56 : .42;
     u.shift.value.set((now.az + par.x * 2.6) * .006, par.y * .012);
   }
-  // Slow graphics card? Drop resolution first, then the glow.
-  let frame = 0, slow = 0;
-  function pace(dt) {
-    if (time < 3 || document.hidden) return;
-    slow = lerp(slow, dt > .026 ? 1 : 0, .02);
-    if (slow > .7 && level < 3) { level++; slow = 0; if (level === 3) bloom.enabled = false; else resize(); }
+  // Slow graphics card? Step down until it runs smoothly: fewer pixels first, the glow last.
+  let frame = 0, sum = 0, count = 0, fps = 0;
+  function pace(ms) {
+    if (document.hidden || time < 1 || ms > 1500) { sum = count = 0; return; }   // loading or tab switch
+    sum += ms; if (++count < 12 || sum < 900) return;
+    fps = 1000 * count / sum; sum = count = 0;
+    if (fps < 48 && !asked && level < LEVELS.length - 1) { level++; resize(); }
+  }
+  function draw() {
+    // The wall is drawn at reduced size into its own picture, every other frame unless the camera is flying.
+    if (frame % 2 === 0 || t < 1) wall.draw();
+    if (frame % 2) { casters[(frame >> 1) % casters.length].shadow.needsUpdate = true; renderer.shadowMap.needsUpdate = true; }
+    frame++; composer.render();
   }
   // Send every texture and shader to the graphics card before the page opens.
   renderer.shadowMap.autoUpdate = false; renderer.shadowMap.needsUpdate = true;
@@ -196,11 +222,12 @@ export async function createStage(canvas, onProgress) {
   const aniso = Math.min(8, renderer.capabilities.getMaxAnisotropy()); let sent = 0;
   for (const x of textures) { x.anisotropy = aniso; renderer.initTexture(x); onProgress(.9 + .08 * ++sent / textures.size); if (sent % 4 === 0) await new Promise(r => setTimeout(r)); }
   await renderer.compileAsync(scene, camera);
+  step(0); wall.draw();
   onProgress(1);
 
   renderer.setAnimationLoop(() => {
-    const n = performance.now(), dt = Math.min(.05, (n - last) / 1000); last = n;
-    if (auto) { step(dt); renderer.shadowMap.needsUpdate = ++frame % 2 === 0; composer.render(); pace(dt); }
+    const n = performance.now(), ms = n - last; last = n;
+    if (auto) { step(Math.min(.05, ms / 1000)); draw(); pace(ms); }
   });
 
   return {
@@ -209,11 +236,22 @@ export async function createStage(canvas, onProgress) {
       from = copy(now); to = s; t = instant || calm ? .9999 : 0; if (!instant) surge = 1;
     },
     watch(fn) { watched = fn; },
+    stats: () => ({ fps: Math.round(fps), gpu, software, quality: `${LEVELS.length - level} of ${LEVELS.length}`, size: `${canvas.width} x ${canvas.height}` }),
     info: { clips: gltf.animations.map(a => `${a.name} ${a.duration.toFixed(1)}s`), head: head?.name, eyes: eyes.map(e => e.name), gap },
     // for testing: advance by hand and draw one frame
-    manual(seconds) { auto = false; for (let s = 0; s < seconds; s += .033) step(.033); renderer.shadowMap.needsUpdate = true; composer.render(); },
+    manual(seconds) { auto = false; for (let s = 0; s < seconds; s += .033) step(.033); if (seconds > .1) for (const l of casters) l.shadow.needsUpdate = renderer.shadowMap.needsUpdate = true; draw(); },
     resume() { auto = true; }, pointer, SHOTS, scene, renderer
   };
+}
+
+/* Every mesh arrives with its own copy of the same 107 bones. One shared copy is updated once per frame. */
+function shareSkeletons(root) {
+  const known = new Map();
+  root.traverse(o => {
+    if (!o.isSkinnedMesh) return;
+    const k = o.skeleton.bones.map(b => b.uuid).join() + o.skeleton.boneInverses.map(m => m.elements.map(v => v.toFixed(5)).join()).join();
+    if (known.has(k)) o.skeleton = known.get(k); else known.set(k, o.skeleton);
+  });
 }
 
 /* Finds the head and eye joints by name; separate eye meshes work too. */
