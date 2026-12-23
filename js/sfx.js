@@ -1,7 +1,6 @@
 import { SFX } from './content.js';
 
-/* Button sounds. Built from oscillators and noise right here, so there is nothing to download.
-   Put a file path in SFX (content.js) to use a recording instead. */
+/* Button sounds: the files named in SFX (content.js). The simple built-in ones below stand in if a file is missing. */
 const MADE = {
   hover(c, out, t) {
     tone(c, out, t, 'square', 1700, 2500, .035, .10);
@@ -29,21 +28,28 @@ function hiss(c, out, t, freq, len, peak) {
   s.connect(f).connect(env(c, out, t, len, peak)); s.start(t);
 }
 
-let ctx = null, out = null, on = () => true; const files = {};
+let ctx = null, out = null, on = () => true; const files = {};     // name -> sound, or null while it loads
 function wake() {                          // browsers only allow sound after the first click or key press
   if (ctx) { if (ctx.state === 'suspended') ctx.resume(); return; }
   ctx = new AudioContext(); out = ctx.createGain(); out.gain.value = SFX.volume; out.connect(ctx.destination);
-  for (const n of ['hover', 'click']) if (SFX[n]) fetch(SFX[n]).then(r => r.ok ? r.arrayBuffer() : Promise.reject()).then(b => ctx.decodeAudioData(b)).then(b => { files[n] = b; }, () => {});
+}
+// Load right away, so the very first click already has its sound.
+function load() {
+  const decoder = new OfflineAudioContext(1, 1, 48000);
+  for (const n of ['hover', 'click']) if (SFX[n]) {
+    files[n] = null;
+    fetch(SFX[n]).then(r => r.ok ? r.arrayBuffer() : Promise.reject()).then(b => decoder.decodeAudioData(b)).then(b => { files[n] = b; }, () => { delete files[n]; });
+  }
 }
 function play(name) {
   if (!ctx || ctx.state === 'closed' || !on()) return;
   if (files[name]) { const s = ctx.createBufferSource(); s.buffer = files[name]; s.connect(out); s.start(); }
-  else MADE[name](ctx, out, ctx.currentTime + .005);
+  else if (!(name in files)) MADE[name](ctx, out, ctx.currentTime + .005);
 }
 
 const TARGETS = 'button, summary, a[href]';
 export function startSfx(allowed) {
-  on = allowed;
+  on = allowed; load();
   addEventListener('pointerdown', wake, true); addEventListener('keydown', wake, true);
   document.addEventListener('pointerover', e => {
     if (e.pointerType !== 'mouse' || !ctx) return;

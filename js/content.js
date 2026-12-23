@@ -34,8 +34,8 @@ export const SECTIONS = [
 // Background music. Put the file in assets/ and name it here. Empty = no music, no button.
 export const MUSIC = { src: 'assets/blackwall.mp3', volume: .35 };
 
-// Button sounds. null = the built-in ones; or give a file, such as 'assets/sfx/click.mp3'.
-export const SFX = { hover: null, click: null, volume: .3 };
+// Button sounds. Give a file for each, or null for a simple built-in one.
+export const SFX = { hover: 'assets/sfx/hover.wav', click: 'assets/sfx/click.wav', volume: .3 };
 
 export const PROJECTS = [
   { name: 'Larsen', tag: 'Unreal Engine 5', link: 'https://github.com/LouaiBoudrahem/GameJam-Larsen-Horror-Game',
